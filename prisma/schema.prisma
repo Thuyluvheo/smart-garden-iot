@@ -1,0 +1,121 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  user
+  admin
+}
+
+enum LedState {
+  On
+  Off
+}
+
+enum PriceAction {
+  CREATED
+  UPDATED
+  DELETED
+}
+
+// Bảng 1: User (email, tên, mật khẩu hash, vai trò user/admin)
+model User {
+  id        Int      @id @default(autoincrement())
+  name      String
+  email     String   @unique
+  password  String
+  role      Role     @default(user)
+  gardens   Garden[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// Bảng 2: Garden (tên khu vườn, chủ sở hữu, trạng thái 3 đèn đỏ/vàng/xanh)
+model Garden {
+  id             Int                     @id @default(autoincrement())
+  name           String
+  description    String?
+  location       String?
+  led1State      LedState                @default(Off) // Đèn 1: Đỏ
+  led2State      LedState                @default(Off) // Đèn 2: Vàng
+  led3State      LedState                @default(Off) // Đèn 3: Xanh
+  userId         Int
+  user           User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  vegetables     Vegetable[]
+  sales          Sale[]
+  sensorData     SensorData[]
+  priceHistories VegetablePriceHistory[]
+  createdAt      DateTime                @default(now())
+  updatedAt      DateTime                @updatedAt
+
+  @@index([userId])
+}
+
+// Bảng 3: Vegetable (tên rau, số lượng nhập, số lượng bán ra, giá bán)
+model Vegetable {
+  id               Int                     @id @default(autoincrement())
+  name             String
+  importedQuantity Int                     @default(0)
+  soldQuantity     Int                     @default(0)
+  price            Float?
+  priceUpdatedAt   DateTime?
+  gardenId         Int
+  garden           Garden                  @relation(fields: [gardenId], references: [id], onDelete: Cascade)
+  sales            Sale[]
+  priceHistories   VegetablePriceHistory[]
+  createdAt        DateTime                @default(now())
+  updatedAt        DateTime                @updatedAt
+
+  @@index([gardenId])
+}
+
+// Bảng phụ trợ lịch sử thay đổi giá rau (phục vụ GET /price theo ngày, tuần, tháng)
+model VegetablePriceHistory {
+  id          Int         @id @default(autoincrement())
+  price       Float?
+  action      PriceAction
+  recordedAt  DateTime    @default(now())
+  vegetableId Int
+  vegetable   Vegetable   @relation(fields: [vegetableId], references: [id], onDelete: Cascade)
+  gardenId    Int
+  garden      Garden      @relation(fields: [gardenId], references: [id], onDelete: Cascade)
+
+  @@index([gardenId, recordedAt])
+  @@index([vegetableId, recordedAt])
+  @@index([recordedAt])
+}
+
+// Bảng 4: Sale (lịch sử giao dịch bán rau: số lượng, đơn giá, tổng tiền, thời gian bán)
+model Sale {
+  id          Int       @id @default(autoincrement())
+  quantity    Int
+  unitPrice   Float
+  totalPrice  Float
+  soldAt      DateTime  @default(now())
+  gardenId    Int
+  garden      Garden    @relation(fields: [gardenId], references: [id], onDelete: Cascade)
+  vegetableId Int
+  vegetable   Vegetable @relation(fields: [vegetableId], references: [id], onDelete: Cascade)
+
+  @@index([gardenId, soldAt])
+  @@index([vegetableId, soldAt])
+  @@index([soldAt])
+}
+
+// Bảng 5: SensorData (nhiệt độ, độ ẩm, thời gian ghi nhận từ thiết bị IoT)
+model SensorData {
+  id          Int      @id @default(autoincrement())
+  temperature Float
+  humidity    Float
+  recordedAt  DateTime @default(now())
+  gardenId    Int
+  garden      Garden   @relation(fields: [gardenId], references: [id], onDelete: Cascade)
+
+  @@index([gardenId, recordedAt])
+  @@index([recordedAt])
+}
